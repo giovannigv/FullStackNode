@@ -1,0 +1,85 @@
+.dashboard-container {
+  min-height: calc(100vh - 64px);
+  padding: 20px 0;
+  background-color: #f5f5f5;
+}
+
+.container {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 20px;
+}
+
+.balance-card {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: white;
+  margin-bottom: 20px;
+
+  mat-card-header {
+    display: flex;
+    align-items: center;
+    margin-bottom: 20px;
+
+    mat-icon {
+      font-size: 32px;
+      width: 32px;
+      height: 32px;
+      margin-right: 10px;
+    }
+
+    mat-card-title {
+      color: white;
+      font-size: 20px;
+    }
+  }
+
+  .loading-container {
+    display: flex;
+    justify-content: center;
+    padding: 20px 0;
+  }
+
+  .balance-amount {
+    font-size: 48px;
+    font-weight: 700;
+    margin: 20px 0;
+    text-align: center;
+  }
+
+  .user-email {
+    text-align: center;
+    opacity: 0.9;
+    font-size: 16px;
+  }
+}
+
+.transaction-form-card,
+.transaction-list-card {
+  margin-bottom: 20px;
+
+  mat-card-header {
+    display: flex;
+    align-items: center;
+    margin-bottom: 20px;
+
+    mat-icon {
+      font-size: 28px;
+      width: 28px;
+      height: 28px;
+      margin-right: 10px;
+      color: #667eea;
+    }
+
+    mat-card-title {
+      font-size: 20px;
+    }
+  }
+}
+
+@media (max-width: 768px) {
+  .balance-card {
+    .balance-amount {
+      font-size: 36px;
+    }
+  }
+}

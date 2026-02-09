@@ -1,0 +1,45 @@
+<mat-toolbar color="primary" class="navbar">
+  <div class="navbar-content">
+    <div class="navbar-brand">
+      <mat-icon>account_balance</mat-icon>
+      <span class="brand-name" routerLink="/">Fake Bank</span>
+    </div>
+
+    <div class="navbar-actions">
+      <!-- Dark Mode Toggle -->
+      <mat-slide-toggle
+        [(ngModel)]="isDarkMode"
+        (change)="toggleTheme()"
+        class="theme-toggle">
+        <mat-icon>{{ isDarkMode ? 'dark_mode' : 'light_mode' }}</mat-icon>
+      </mat-slide-toggle>
+
+      <!-- Authenticated Menu -->
+      <div *ngIf="isAuthenticated()" class="user-menu">
+        <button mat-icon-button [matMenuTriggerFor]="menu">
+          <mat-icon>account_circle</mat-icon>
+        </button>
+        <mat-menu #menu="matMenu">
+          <div class="user-info" mat-menu-item disabled>
+            <strong>{{ user?.email }}</strong>
+          </div>
+          <mat-divider></mat-divider>
+          <button mat-menu-item routerLink="/dashboard">
+            <mat-icon>dashboard</mat-icon>
+            <span>Dashboard</span>
+          </button>
+          <button mat-menu-item (click)="logout()">
+            <mat-icon>logout</mat-icon>
+            <span>Logout</span>
+          </button>
+        </mat-menu>
+      </div>
+
+      <!-- Guest Menu -->
+      <div *ngIf="!isAuthenticated()" class="guest-menu">
+        <button mat-button routerLink="/auth/login">Login</button>
+        <button mat-raised-button routerLink="/auth/register">Register</button>
+      </div>
+    </div>
+  </div>
+</mat-toolbar>
