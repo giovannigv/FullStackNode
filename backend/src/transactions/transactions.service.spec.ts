@@ -28,14 +28,10 @@ describe('TransactionsService', () => {
     save: jest.fn().mockResolvedValue(this),
   };
 
-  const mockTransactionModel = {
-    new: jest.fn().mockResolvedValue(mockTransaction),
-    constructor: jest.fn().mockResolvedValue(mockTransaction),
-    find: jest.fn(),
-    findOne: jest.fn(),
-    countDocuments: jest.fn(),
-    save: jest.fn(),
-  };
+  const mockTransactionModel = jest.fn().mockImplementation(dto => ({
+    ...dto,
+    save: jest.fn().mockResolvedValue(mockTransaction),
+  }));
 
   const mockUsersService = {
     findOne: jest.fn(),
