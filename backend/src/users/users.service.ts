@@ -23,15 +23,15 @@ export class UsersService {
     return createdUser.save();
   }
 
-  async findOne(id: string): Promise<User> {
+  async findOne(id: string): Promise<User | null> {
     return this.userModel.findById(id).exec();
   }
 
-  async findByEmail(email: string): Promise<User> {
+  async findByEmail(email: string): Promise<User | null> {
     return this.userModel.findOne({ email }).exec();
   }
 
-  async updateBalance(userId: string, newBalance: number): Promise<User> {
+  async updateBalance(userId: string, newBalance: number): Promise<User | null> {
     return this.userModel
       .findByIdAndUpdate(userId, { balance: newBalance }, { new: true })
       .exec();
