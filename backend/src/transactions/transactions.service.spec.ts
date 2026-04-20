@@ -1,109 +1,191 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { getConnectionToken, getModelToken } from '@nestjs/mongoose';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { TransactionsService } from './transactions.service';
-import { UsersService } from '../users/users.service';
-import { getModelToken } from '@nestjs/mongoose';
 import { Transaction, TransactionType } from './entities/transaction.entity';
-import { BadRequestException } from '@nestjs/common';
+import { User } from '../users/entities/user.entity';
 
 describe('TransactionsService', () => {
   let service: TransactionsService;
-  let usersService: UsersService;
 
-  const mockUser = {
-    id: '1',
-    email: 'test@example.com',
-    balance: 100,
-    createdAt: new Date(),
-    updatedAt: new Date(),
-  };
-
+  const mockUser = { id: 'user-1', email: 'test@example.com', balance: 100 };
   const mockTransaction = {
-    id: '1',
     type: TransactionType.DEPOSIT,
     amount: 50,
     balanceAfter: 150,
-    userId: '1',
-    createdAt: new Date(),
-    updatedAt: new Date(),
-    save: jest.fn().mockResolvedValue(this),
+    userId: 'user-1',
   };
 
-  const mockTransactionModel = jest.fn().mockImplementation(dto => ({
-    ...dto,
-    save: jest.fn().mockResolvedValue(mockTransaction),
-  }));
+  // Session mock — used across all transactional operations
+  const mockSession = {
+    startTransaction: jest.fn(),
+    commitTransaction: jest.fn(),
+    abortTransaction: jest.fn(),
+    endSession: jest.fn(),
+  };
 
-  const mockUsersService = {
-    findOne: jest.fn(),
-    updateBalance: jest.fn(),
+  const mockConnection = {
+    startSession: jest.fn().mockResolvedValue(mockSession),
+  };
+
+  const mockUserModel = {
+    findByIdAndUpdate: jest.fn(),
+    findOneAndUpdate: jest.fn(),
+    exists: jest.fn(),
+  };
+
+  const mockTransactionModel = {
+    create: jest.fn(),
+    find: jest.fn(),
+    countDocuments: jest.fn(),
   };
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         TransactionsService,
-        {
-          provide: getModelToken(Transaction.name),
-          useValue: mockTransactionModel,
-        },
-        {
-          provide: UsersService,
-          useValue: mockUsersService,
-        },
+        { provide: getModelToken(Transaction.name), useValue: mockTransactionModel },
+        { provide: getModelToken(User.name), useValue: mockUserModel },
+        { provide: getConnectionToken(), useValue: mockConnection },
       ],
     }).compile();
 
     service = module.get<TransactionsService>(TransactionsService);
-    usersService = module.get<UsersService>(UsersService);
   });
 
-  afterEach(() => {
-    jest.clearAllMocks();
-  });
+  afterEach(() => jest.clearAllMocks());
 
   describe('deposit', () => {
-    it('should successfully deposit money', async () => {
-      mockUsersService.findOne.mockResolvedValue(mockUser);
-      mockUsersService.updateBalance.mockResolvedValue({
-        ...mockUser,
-        balance: 150,
+    it('should atomically increment balance and create a transaction record', async () => {
+      const updatedUser = { ...mockUser, balance: 150 };
+      mockUserModel.findByIdAndUpdate.mockReturnValue({
+        exec: jest.fn().mockResolvedValue(updatedUser),
       });
+      mockTransactionModel.create.mockResolvedValue([mockTransaction]);
 
-      const result = await service.deposit('1', 50);
+      const result = await service.deposit('user-1', 50);
 
-      expect(mockUsersService.findOne).toHaveBeenCalledWith('1');
-      expect(mockUsersService.updateBalance).toHaveBeenCalledWith('1', 150);
+      expect(mockSession.startTransaction).toHaveBeenCalled();
+      expect(mockUserModel.findByIdAndUpdate).toHaveBeenCalledWith(
+        'user-1',
+        { $inc: { balance: 50 } },
+        { new: true, session: mockSession },
+      );
+      expect(mockTransactionModel.create).toHaveBeenCalledWith(
+        [{ type: TransactionType.DEPOSIT, amount: 50, balanceAfter: 150, userId: 'user-1' }],
+        { session: mockSession },
+      );
+      expect(mockSession.commitTransaction).toHaveBeenCalled();
+      expect(result).toEqual(mockTransaction);
     });
 
-    it('should throw BadRequestException if amount is zero or negative', async () => {
-      await expect(service.deposit('1', 0)).rejects.toThrow(BadRequestException);
-      await expect(service.deposit('1', -10)).rejects.toThrow(BadRequestException);
+    it('should throw BadRequestException for zero or negative amount', async () => {
+      await expect(service.deposit('user-1', 0)).rejects.toThrow(BadRequestException);
+      await expect(service.deposit('user-1', -50)).rejects.toThrow(BadRequestException);
+      expect(mockConnection.startSession).not.toHaveBeenCalled();
+    });
+
+    it('should throw NotFoundException and abort session when user does not exist', async () => {
+      mockUserModel.findByIdAndUpdate.mockReturnValue({
+        exec: jest.fn().mockResolvedValue(null),
+      });
+
+      await expect(service.deposit('ghost-id', 50)).rejects.toThrow(NotFoundException);
+      expect(mockSession.abortTransaction).toHaveBeenCalled();
+      expect(mockSession.endSession).toHaveBeenCalled();
     });
   });
 
   describe('withdraw', () => {
-    it('should successfully withdraw money', async () => {
-      mockUsersService.findOne.mockResolvedValue(mockUser);
-      mockUsersService.updateBalance.mockResolvedValue({
-        ...mockUser,
-        balance: 50,
+    it('should atomically decrement balance only when sufficient funds exist', async () => {
+      const updatedUser = { ...mockUser, balance: 50 };
+      mockUserModel.findOneAndUpdate.mockReturnValue({
+        exec: jest.fn().mockResolvedValue(updatedUser),
+      });
+      mockTransactionModel.create.mockResolvedValue([
+        { ...mockTransaction, type: TransactionType.WITHDRAWAL, balanceAfter: 50 },
+      ]);
+
+      await service.withdraw('user-1', 50);
+
+      expect(mockUserModel.findOneAndUpdate).toHaveBeenCalledWith(
+        { _id: 'user-1', balance: { $gte: 50 } },
+        { $inc: { balance: -50 } },
+        { new: true, session: mockSession },
+      );
+      expect(mockSession.commitTransaction).toHaveBeenCalled();
+    });
+
+    it('should throw BadRequestException when balance is insufficient', async () => {
+      mockUserModel.findOneAndUpdate.mockReturnValue({
+        exec: jest.fn().mockResolvedValue(null),
+      });
+      mockUserModel.exists.mockReturnValue({
+        session: jest.fn().mockResolvedValue({ _id: 'user-1' }),
       });
 
-      await service.withdraw('1', 50);
-
-      expect(mockUsersService.findOne).toHaveBeenCalledWith('1');
-      expect(mockUsersService.updateBalance).toHaveBeenCalledWith('1', 50);
+      await expect(service.withdraw('user-1', 999)).rejects.toThrow(BadRequestException);
+      expect(mockSession.abortTransaction).toHaveBeenCalled();
     });
 
-    it('should throw BadRequestException if insufficient balance', async () => {
-      mockUsersService.findOne.mockResolvedValue(mockUser);
+    it('should throw NotFoundException when user does not exist', async () => {
+      mockUserModel.findOneAndUpdate.mockReturnValue({
+        exec: jest.fn().mockResolvedValue(null),
+      });
+      mockUserModel.exists.mockReturnValue({
+        session: jest.fn().mockResolvedValue(null),
+      });
 
-      await expect(service.withdraw('1', 200)).rejects.toThrow(BadRequestException);
+      await expect(service.withdraw('ghost-id', 50)).rejects.toThrow(NotFoundException);
+      expect(mockSession.abortTransaction).toHaveBeenCalled();
     });
 
-    it('should throw BadRequestException if amount is zero or negative', async () => {
-      await expect(service.withdraw('1', 0)).rejects.toThrow(BadRequestException);
-      await expect(service.withdraw('1', -10)).rejects.toThrow(BadRequestException);
+    it('should throw BadRequestException for zero or negative amount', async () => {
+      await expect(service.withdraw('user-1', 0)).rejects.toThrow(BadRequestException);
+      await expect(service.withdraw('user-1', -50)).rejects.toThrow(BadRequestException);
+      expect(mockConnection.startSession).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('findAll', () => {
+    it('should return paginated transactions filtered by userId', async () => {
+      mockTransactionModel.find.mockReturnValue({
+        sort: jest.fn().mockReturnThis(),
+        skip: jest.fn().mockReturnThis(),
+        limit: jest.fn().mockReturnThis(),
+        exec: jest.fn().mockResolvedValue([mockTransaction]),
+      });
+      mockTransactionModel.countDocuments.mockReturnValue({
+        exec: jest.fn().mockResolvedValue(1),
+      });
+
+      const result = await service.findAll('user-1', { page: 1, limit: 10 });
+
+      expect(result).toEqual({
+        transactions: [mockTransaction],
+        total: 1,
+        page: 1,
+        totalPages: 1,
+      });
+    });
+
+    it('should apply type filter when provided', async () => {
+      mockTransactionModel.find.mockReturnValue({
+        sort: jest.fn().mockReturnThis(),
+        skip: jest.fn().mockReturnThis(),
+        limit: jest.fn().mockReturnThis(),
+        exec: jest.fn().mockResolvedValue([]),
+      });
+      mockTransactionModel.countDocuments.mockReturnValue({
+        exec: jest.fn().mockResolvedValue(0),
+      });
+
+      await service.findAll('user-1', { page: 1, limit: 10 }, TransactionType.DEPOSIT);
+
+      expect(mockTransactionModel.find).toHaveBeenCalledWith({
+        userId: 'user-1',
+        type: TransactionType.DEPOSIT,
+      });
     });
   });
 });

@@ -1,8 +1,9 @@
-import { Resolver, Query, Mutation, Args, Int } from '@nestjs/graphql';
+import { Resolver, Query, Mutation, Args } from '@nestjs/graphql';
 import { UseGuards } from '@nestjs/common';
 import { TransactionsService } from './transactions.service';
 import { Transaction, TransactionType } from './entities/transaction.entity';
 import { TransactionsResponse } from './dto/transactions-response';
+import { PaginationInput } from './dto/pagination.input';
 import { GqlAuthGuard } from '../auth/guards/gql-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { User } from '../users/entities/user.entity';
@@ -31,10 +32,9 @@ export class TransactionsResolver {
   @Query(() => TransactionsResponse, { name: 'transactions' })
   async findAll(
     @CurrentUser() user: User,
-    @Args('page', { type: () => Int, defaultValue: 1 }) page: number,
-    @Args('limit', { type: () => Int, defaultValue: 10 }) limit: number,
+    @Args('pagination', { defaultValue: {} }) pagination: PaginationInput,
     @Args('type', { type: () => TransactionType, nullable: true }) type?: TransactionType,
   ) {
-    return this.transactionsService.findAll(user.id, page, limit, type);
+    return this.transactionsService.findAll(user.id, pagination, type);
   }
 }
