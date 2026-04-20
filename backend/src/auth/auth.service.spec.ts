@@ -59,6 +59,7 @@ describe('AuthService', () => {
 
       expect(result).toEqual({
         access_token: 'jwt-token',
+        refresh_token: 'jwt-token',
         user: mockUser,
       });
       expect(mockUsersService.findByEmail).toHaveBeenCalledWith('test@example.com');
@@ -90,6 +91,7 @@ describe('AuthService', () => {
 
       expect(result).toEqual({
         access_token: 'jwt-token',
+        refresh_token: 'jwt-token',
         user: mockUser,
       });
       expect(mockUsersService.findByEmail).toHaveBeenCalledWith('test@example.com');
