@@ -1,0 +1,14 @@
+import { ExecutionContext, Injectable } from '@nestjs/common';
+import { GqlExecutionContext } from '@nestjs/graphql';
+import { ThrottlerGuard } from '@nestjs/throttler';
+
+@Injectable()
+export class GqlThrottlerGuard extends ThrottlerGuard {
+  // The default ThrottlerGuard reads req/res from HTTP context.
+  // In GraphQL, the request lives inside the Apollo context object.
+  getRequestResponse(context: ExecutionContext) {
+    const gqlCtx = GqlExecutionContext.create(context);
+    const ctx = gqlCtx.getContext<{ req: Request & { res: Response } }>();
+    return { req: ctx.req, res: ctx.req.res };
+  }
+}
